@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow,noarchive,nosnippet">
+<meta name="theme-color" content="#000000">
+<title>给你的一份礼物</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+html,body{width:100%;height:100%;padding:0;margin:0;overflow:hidden;background:#000;color:#d7e8fa}
+main{position:absolute;inset:0;display:grid;align-content:center;justify-items:center;background:radial-gradient(ellipse at 50% 42%,#0c1829,transparent 53%)}
+svg{width:46px;height:46px;filter:drop-shadow(0 0 8px #aad8ffb0)}
+p{font:16px/2 "Songti SC","STSong",serif;letter-spacing:.12em;text-align:center;width:min(80vw,25em);margin:1.4em 0 .4em}
+button{min-height:44px;min-width:90px;color:#dbeeff;font:15px/1.6 sans-serif;background:transparent;border:1px solid #84b4da70;border-radius:24px}
+[hidden]{display:none!important}
+iframe{position:absolute;display:block;inset:0;border:0;width:100%;height:100%;background:#000}
+</style>
+</head>
+<body>
+<main id="landing" role="status" aria-live="polite">
+<svg aria-hidden="true" viewBox="0 0 44 44" fill="none" stroke="#cae7ff" stroke-width="1"><path d="M22 4 Q23 21 37 22 Q23 23 22 40 Q21 23 7 22 Q21 21 22 4Z" fill="#badaff55"/><path d="M35 4v10M30 9h10M8 32v6M5 35h6"/></svg>
+<p id="hint">正在打开礼物…</p>
+<button id="retry" type="button" hidden>重试</button>
+<noscript>请用系统浏览器打开，并允许网页运行脚本。</noscript>
+</main>
+<script id="open-present">
+(function(){
+  'use strict';
+  var hint=document.getElementById('hint'),retry=document.getElementById('retry');
+  var token=location.hash.slice(1);
+  var retryHint='加载中断，请检查网络后重试。';
+  function fail(text,mayRetry){hint.textContent=text;retry.hidden=!mayRetry;}
+  function decode(value){
+    var raw=atob(value.replace(/-/g,'+').replace(/_/g,'/')+'=');
+    var bytes=new Uint8Array(raw.length);
+    for(var i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+    return bytes;
+  }
+  window.addEventListener('hashchange',function(){location.reload();});
+  retry.onclick=function(){location.reload();};
+  if(!/^[A-Za-z0-9_-]{43}$/.test(token)){
+    fail('这份礼物需要完整链接。请重新扫码，或复制包含 # 后面内容的完整网址。',false);
+    return;
+  }
+  if(!window.crypto||!window.crypto.subtle||!window.TextDecoder){
+    fail('请用手机上的 Safari 或 Chrome 打开完整链接。',false);
+    return;
+  }
+  var req=new XMLHttpRequest();
+  req.open('GET','./present.bin',true);
+  req.responseType='arraybuffer';
+  req.timeout=180000;
+  req.onprogress=function(event){
+    if(event.lengthComputable&&event.total>0)hint.textContent='正在打开礼物 · '+Math.min(99,Math.round(100*event.loaded/event.total))+'%';
+  };
+  req.onerror=req.ontimeout=function(){fail(retryHint,true);};
+  req.onload=function(){
+    if(req.status!==200||!req.response||req.response.byteLength!==6054796){fail(retryHint,true);return;}
+    hint.textContent='礼物准备好了…';
+    var data=new Uint8Array(req.response);
+    var subtle=window.crypto.subtle;
+    subtle.importKey('raw',decode(token),'AES-GCM',false,['decrypt']).then(function(key){
+      return subtle.decrypt({name:'AES-GCM',iv:data.subarray(0,12)},key,data.subarray(12));
+    }).then(function(bytes){
+      var page=document.createElement('iframe');
+      page.title='礼物';
+      page.setAttribute('sandbox','allow-scripts');
+      page.setAttribute('allow','autoplay');
+      page.setAttribute('referrerpolicy','no-referrer');
+      page.srcdoc=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+      document.body.appendChild(page);
+      document.getElementById('landing').hidden=true;
+    }).catch(function(){fail('礼物没有解锁。请重新扫码，或使用原来的完整链接。',false);});
+  };
+  req.send();
+}());
+</script>
+</body></html>
